@@ -16,6 +16,8 @@ class Provider:
     model: str
     price_in_per_1m: float
     price_out_per_1m: float
+    # 采样温度按厂商配：多数家 0 最稳；Kimi 的推理模型只接受 1，写死 0 会被上游 400
+    temperature: float = 0.0
 
     def _env(self, suffix: str, default: str) -> str:
         return os.environ.get(f"GW_{self.name.upper()}_{suffix}", default)
@@ -53,6 +55,7 @@ PROVIDERS = {
         "glm", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash", 0.0, 0.0
     ),
     "kimi": Provider(
-        "kimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k", 1.65, 1.65
+        "kimi", "https://api.moonshot.cn/v1", "kimi-k3", 1.65, 1.65,
+        temperature=1.0,
     ),
 }

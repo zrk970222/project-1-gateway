@@ -55,7 +55,7 @@ def chat_once(provider: Provider, messages: list, timeout: float = 30.0) -> dict
                     json={
                         "model": provider.model_name,
                         "messages": messages,
-                        "temperature": 0,
+                        "temperature": provider.temperature,
                         "response_format": {"type": "json_object"},
                     },
                 )
