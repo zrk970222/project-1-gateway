@@ -43,10 +43,23 @@ def _record(provider: Provider, usage: dict | None, ok: bool) -> float:
     return cost
 
 
+def _retry_after(resp: httpx.Response, attempt: int) -> float:
+    """429 的等待秒数：优先服从上游 Retry-After（封顶 30s），否则按尝试次数 2s、5s 递增。"""
+    try:
+        wait = float(resp.headers.get("Retry-After") or 0)
+    except ValueError:
+        wait = 0
+    return min(wait, 30) if wait > 0 else (2.0 if attempt == 1 else 5.0)
+
+
 def chat_once(provider: Provider, messages: list, timeout: float = 30.0) -> dict:
-    """调一家厂商的 /chat/completions。超时或 5xx 自动重试一次，再失败抛错。"""
+    """调一家厂商的 /chat/completions。
+
+    超时或 5xx 自动重试一次；429（限流）最多重试两次，按 Retry-After
+    或 2s、5s 退避——新号低档位连调必撞 429，硬碰只会连着失败。
+    """
     last_exc: Exception | None = None
-    for attempt in (1, 2):
+    for attempt in (1, 2, 3):
         try:
             with httpx.Client(timeout=timeout, transport=TRANSPORT) as client:
                 resp = client.post(
@@ -59,6 +72,11 @@ def chat_once(provider: Provider, messages: list, timeout: float = 30.0) -> dict
                         "response_format": {"type": "json_object"},
                     },
                 )
+            if resp.status_code == 429:
+                if attempt == 3:
+                    resp.raise_for_status()
+                time.sleep(_retry_after(resp, attempt))
+                continue
             if resp.status_code >= 500:
                 raise httpx.HTTPStatusError(
                     f"vendor {resp.status_code}", request=resp.request, response=resp
